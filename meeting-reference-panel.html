@@ -1,0 +1,695 @@
+<title>Meeting Reference Panel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: control bar, tabs (Live / Documents / Notes / Settings). Live = transcript left, answer + history right. Prototype controls sit outside the hideable panel. */
+:root{
+  --bg:#f3f4f6; --surface:#ffffff; --line:#d9dce1; --fg:#1f2933; --muted:#667085;
+  --accent:#2f5d8a; --accent-fg:#ffffff; --ok:#2f7d4f; --warn:#a15c00; --bad:#b42318; --warn-bg:#fff4e0;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#15181c; --surface:#1e2227; --line:#343a42; --fg:#e6e8eb; --muted:#9aa3ad;
+  --accent:#6ea3d6; --accent-fg:#0f1720; --ok:#5fbf86; --warn:#e0a24a; --bad:#f08a7e; --warn-bg:#2d2412; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#15181c; --surface:#1e2227; --line:#343a42; --fg:#e6e8eb; --muted:#9aa3ad;
+  --accent:#6ea3d6; --accent-fg:#0f1720; --ok:#5fbf86; --warn:#e0a24a; --bad:#f08a7e; --warn-bg:#2d2412; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.45;margin:0;
+  padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.stack{display:flex;flex-direction:column;gap:12px}
+button,input,textarea,select{font:inherit;color:var(--fg)}
+button{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.small{padding:2px 8px;font-size:12px}
+button.on{border-color:var(--bad);color:var(--bad)}
+input[type=text],textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 10px;min-width:0}
+textarea{width:100%;resize:vertical;min-height:90px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+kbd{font:12px ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 5px;background:var(--surface)}
+
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:8px 12px}
+.bar .title{flex:1 1 200px;font-weight:600;border:1px solid transparent;background:transparent;padding:4px 6px}
+.bar .title:hover,.bar .title:focus{border-color:var(--line);background:var(--bg)}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px;color:var(--muted);white-space:nowrap}
+.chip.live{color:var(--bad);border-color:var(--bad)}
+.chip.good{color:var(--ok);border-color:var(--ok)}
+
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line)}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--muted)}
+.tabs button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent);font-weight:600}
+
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px}
+@media(max-width:780px){.cols{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:4px;display:flex;flex-direction:column;min-width:0}
+.box>h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pad{padding:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.muted{color:var(--muted)}
+.hint{color:var(--muted);font-size:12px}
+
+#feed{height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.line{display:flex;gap:8px;align-items:flex-start}
+.line .who{color:var(--muted);flex:none;width:56px;font-size:12px;padding-top:1px}
+.line .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.line.q .t{font-weight:600}
+.line.interim .t{color:var(--muted);font-style:italic}
+.tag{font-size:11px;border:1px solid var(--accent);color:var(--accent);border-radius:3px;padding:0 5px;margin-left:6px;font-weight:500;white-space:nowrap}
+.entry{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding:10px 12px}
+.entry input{flex:1 1 180px}
+
+.qline{font-weight:600;margin:0 0 8px}
+.direct{font-size:16px;margin:0 0 8px;font-weight:600}
+.answer ul{margin:0 0 10px;padding-left:20px}
+.answer li{margin:3px 0}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:12px;align-items:center}
+.conf{font-weight:600}.conf.high{color:var(--ok)}.conf.med{color:var(--warn)}.conf.low{color:var(--bad)}
+.more{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+.notice{background:var(--warn-bg);border:1px solid var(--warn);border-radius:4px;padding:8px 10px;margin-top:10px;font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+
+#log{max-height:170px;overflow:auto;border-top:1px solid var(--line)}
+.li{padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;align-items:baseline}
+.li .txt{flex:1;min-width:0;cursor:pointer;overflow-wrap:anywhere}
+.li .txt:hover{text-decoration:underline}
+.li .txt span{color:var(--muted)}
+.li.pinned .txt{font-weight:600}
+
+.doc{display:flex;gap:8px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 0}
+.doc:last-child{border-bottom:none}
+.doc .n{flex:1;min-width:0}
+.doc .n b{font-weight:600}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field label,.field .lb{font-weight:600}
+.checks label{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+pre.notes{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+
+#blank{display:none;height:560px;background:var(--bg)}
+#blank.on{display:block}
+#panel[hidden]{display:none!important}
+
+.caret{display:inline-block;width:2px;height:1em;background:var(--accent);margin-left:2px;vertical-align:-2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.caret{animation:none}}
+.proto{border:1px dashed var(--muted);border-radius:4px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:var(--muted);font-size:13px}
+.proto strong{color:var(--fg)}
+</style>
+
+<div class="wrap">
+ <div id="panel">
+  <div class="stack">
+   <div class="bar">
+     <input id="mtitle" class="title" type="text" value="" placeholder="Meeting name" aria-label="Meeting name">
+     <span class="chip" id="timer">00:00</span>
+     <span class="chip" id="micState">Mic off</span>
+     <span class="chip good">Private to you</span>
+     <button id="micBtn" class="primary" type="button">Start meeting</button>
+     <span id="readyChip" class="chip good" hidden>Question ready</span><button id="ansBtn" type="button" class="primary">Get answer <kbd>Enter</kbd></button><button id="hideBtn" type="button">Hide <kbd>Alt</kbd>+<kbd>H</kbd></button>
+   </div>
+
+   <div class="tabs" role="tablist">
+     <button role="tab" data-tab="live" aria-selected="true">Live</button>
+     <button role="tab" data-tab="docs" aria-selected="false">Documents (optional)</button>
+     <button role="tab" data-tab="notes" aria-selected="false">Notes</button>
+     <button role="tab" data-tab="set" aria-selected="false">Settings</button>
+   </div>
+
+   <section id="tab-live" class="cols">
+     <div class="box">
+       <h2>What was said <span class="hint">Microphone only</span><select id="speaker" hidden><option>Heard</option></select></h2>
+       <div id="feed" class="pad" aria-live="polite"><span class="muted" id="feedEmpty">Press Start meeting. Everything said is picked up by the microphone and shown here.</span></div>
+       <div class="entry"><span class="hint" id="micBanner">Press Start meeting. The microphone stays open for the whole discussion.</span></div>
+     </div>
+     <div class="box">
+       <h2>Quick answer <span class="hint" id="status"></span></h2>
+       <div id="answer" class="pad answer"><span class="muted">Waiting for a question.</span></div>
+       <h2>Questions so far <span class="hint" id="count"></span></h2>
+       <div id="log"></div>
+     </div>
+   </section>
+
+   <section id="tab-docs" class="box" hidden>
+     <h2>Approved documents <span class="hint">Answers are taken from these</span></h2>
+     <div class="pad">
+       <div id="doclist"></div>
+       <div class="field" style="margin-top:12px">
+         <label for="dtitle">Add a document</label>
+         <input id="dtitle" type="text" placeholder="Title, for example Access Control Policy v5">
+         <textarea id="dtext" placeholder="Paste the text here"></textarea>
+         <div class="row">
+           <button id="addDoc" class="primary" type="button">Save document</button>
+           <label class="hint" for="dfile">or load a file (.txt, .md, .csv)</label>
+           <input id="dfile" type="file" accept=".txt,.md,.csv,.json,text/plain">
+         </div>
+       </div>
+       <p class="hint">The sample documents are placeholders. Replace them with your real policies before using this with a client.</p>
+     </div>
+   </section>
+
+   <section id="tab-notes" class="box" hidden>
+     <h2>Meeting notes <span class="row"><button id="copyNotes" class="small" type="button">Copy</button><button id="dlNotes" class="small" type="button">Download</button></span></h2>
+     <div class="pad"><pre class="notes" id="notes"></pre></div>
+   </section>
+
+   <section id="tab-set" class="box" hidden>
+     <h2>Settings</h2>
+     <div class="pad">
+       <div class="field"><label for="sLen">Answer length</label>
+         <select id="sLen">
+           <option value="short">Short: 3 pointers, about 35 words</option>
+           <option value="standard">Standard: 4 to 5 pointers</option>
+           <option value="detailed">Detailed: 6 pointers plus detail shown</option>
+         </select></div>
+       <div class="field"><label for="sPrimary">First choice model</label><select id="sPrimary"><option value="google">Google Gemini Flash-Lite (recommended)</option><option value="claude">Anthropic Claude Haiku</option></select></div>
+       <div class="field"><label for="sFallback">Fallback model</label><select id="sFallback"><option value="claude">Anthropic Claude Haiku</option><option value="google">Google Gemini Flash-Lite</option><option value="none">No fallback</option></select><span class="hint">Used when the first choice fails, is not connected, or is too slow.</span></div>
+       <div class="field"><label for="sGurl">Google connection address</label><input id="sGurl" type="text" placeholder="https://your-server.example/answer" autocomplete="off"><span class="hint">A small server that holds your Google key and streams the answer back. Leave empty and the panel goes straight to the fallback.</span></div>
+       <div class="field"><label for="sTimeout">Switch to the fallback if no first words within (seconds)</label><input id="sTimeout" type="number" min="0.5" max="10" step="0.5"></div>
+       <div class="field"><label for="sTrigger">Start the answer</label><select id="sTrigger"><option value="manual">When I press Get answer or Enter</option><option value="auto">Automatically when a question is heard</option></select></div>
+       <div class="checks"><label><input type="checkbox" id="sTyping"> <span><b>Type the answer out live.</b><br><span class="hint">Pointers appear as they are written, not all at once.</span></span></label></div>
+       <div class="field"><label for="sDetect">When to answer</label>
+         <select id="sDetect">
+           <option value="views">Questions and requests for my views</option>
+           <option value="questions">Questions only</option>
+           <option value="manual">Only when I tap a line</option>
+         </select></div>
+       <div class="field"><label for="sGround">Where answers come from</label>
+         <select id="sGround">
+           <option value="ai">AI knowledge only (fastest)</option>
+           <option value="mixed">AI knowledge plus documents I add</option>
+         </select></div>
+       <div class="field"><label for="sDomain">Usual focus (optional)</label>
+         <input id="sDomain" type="text" placeholder="Any topic"></div>
+       <div class="checks">
+         <label><input type="checkbox" id="sAuto"> <span><b>Hide automatically when screen sharing starts.</b><br><span class="hint">The panel stays blank until sharing stops. You can not bring it back while sharing.</span></span></label>
+         <label><input type="checkbox" id="sCaution"> <span><b>Hide when sharing state is unknown.</b><br><span class="hint">If the app can not tell whether you are sharing, it hides to be safe.</span></span></label>
+         <label><input type="checkbox" id="sKeep"> <span><b>Keep listening while hidden.</b><br><span class="hint">Answers keep collecting so they are ready when you bring the panel back.</span></span></label>
+       </div>
+       <p class="hint">Manual hide: <kbd>Alt</kbd>+<kbd>H</kbd> hides or shows. <kbd>Esc</kbd> hides at once.</p>
+     </div>
+   </section>
+  </div>
+ </div>
+ <div id="blank" aria-hidden="true"></div>
+
+ <div class="proto">
+   <strong>Prototype controls</strong><span>(not part of the real app)</span>
+   <button id="play" type="button">Simulate speech</button>
+   <label for="shareSim">Screen sharing is</label>
+   <select id="shareSim"><option value="off">Off</option><option value="on">On</option><option value="unknown">Can not tell</option></select>
+   <span id="protoState" class="hint"></span>
+ </div>
+</div>
+
+<script>
+var $=function(i){return document.getElementById(i)};
+function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+
+/* ---------- state ---------- */
+var DEFAULT_DOCS=[
+ {id:'d1',sample:true,title:'Information Security Policy v4',text:'Data protection. Client data is encrypted with AES-256 at rest and TLS 1.2 or higher in transit. Access to client data is restricted by role and follows least privilege. All access is logged and logs are kept for 12 months and reviewed regularly.'},
+ {id:'d2',sample:true,title:'Incident Response Procedure v3',text:'Incident response. Incidents are triaged by severity. Containment starts immediately, followed by investigation. Clients are informed within the notification window set in the contract. A written root cause report with corrective actions is issued after closure.'},
+ {id:'d3',sample:true,title:'Access Control Policy v5',text:'Access control. Multi-factor authentication is required for all remote and administrative access. Accounts are created and removed through a ticketed joiner, mover and leaver process. Privileged accounts are separate from daily accounts and reviewed every quarter.'},
+ {id:'d4',sample:true,title:'Vulnerability Management Standard v2',text:'Vulnerability management. Vulnerability scans run monthly. Critical findings are tracked to closure with timelines set by severity. An independent penetration test is performed once a year. Findings are rated by severity.'},
+ {id:'d5',sample:true,title:'Business Continuity Plan v2',text:'Backup and recovery. Backups run daily with an offsite copy. Restore tests are performed at least twice a year. Recovery time and recovery point targets are defined per service.'}
+];
+var S={settings:{length:'short',detect:'views',ground:'ai',trigger:'manual',typing:true,primary:'google',fallback:'claude',gurl:'',timeout:2.5,domain:'Any topic',auto:true,caution:true,keep:true,title:''},docs:[]};
+try{var raw=localStorage.getItem('mrp6');if(raw){var o=JSON.parse(raw);if(o.settings)Object.assign(S.settings,o.settings);if(o.docs)S.docs=o.docs;}}catch(e){}
+function save(){try{localStorage.setItem('mrp6',JSON.stringify(S));}catch(e){}}
+
+var lines=[],log=[],current=null,started=Date.now(),busy=0,manualHidden=false,shareState='off';
+var sampleFn=null,dict=null,listening=false,interimEl=null;
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.tabs button').forEach(function(x){x.setAttribute('aria-selected',x===b?'true':'false');});
+    ['live','docs','notes','set'].forEach(function(t){$('tab-'+t).hidden=(t!==b.dataset.tab);});
+    if(b.dataset.tab==='notes')renderNotes();
+  };
+});
+
+/* ---------- detection ---------- */
+function isQuestion(t){
+  var s=t.trim().toLowerCase();
+  if(/\?\s*$/.test(s))return true;
+  return /^(what|how|why|which|who|when|where|can|could|do|does|did|is|are|will|would|should)\b/.test(s);
+}
+function isViewRequest(t){
+  return /(share your (views?|thoughts?|opinion)|your (views?|thoughts?|opinion)|walk us through|please (share|explain)|tell us (about|how)|can you explain|let us know|what do you think|any (suggestions?|ideas?|recommendations?)|recommend|advise|how much|how long)/i.test(t);
+}
+function shouldAnswer(t){
+  var m=S.settings.detect;
+  if(m==='manual')return false;
+  if(isQuestion(t))return true;
+  return m==='views'&&isViewRequest(t);
+}
+
+/* ---------- transcript ---------- */
+function addLine(who,text,skipAsk){
+  text=text.trim();if(!text)return;
+  var fe=$('feedEmpty');if(fe)fe.remove();
+  var q=shouldAnswer(text);
+  var rec={who:who,text:text,q:q,t:Date.now()};lines.push(rec);
+  var d=document.createElement('div');d.className='line'+(q?' q':'');
+  d.innerHTML='<div class="who">'+esc(who)+'</div><div class="t">'+esc(text)+(q?'<span class="tag">Question</span>':'')+'</div>'+
+    '<button type="button" class="small">Answer</button>';
+  d.querySelector('button').onclick=function(){askQuestion(rec);};
+  if(interimEl)$('feed').insertBefore(d,interimEl);else $('feed').appendChild(d);
+  $('feed').scrollTop=$('feed').scrollHeight;
+  if(q&&!skipAsk){if(S.settings.trigger==='auto')askQuestion(rec);else{readyRec=rec;$('readyChip').hidden=false;}}
+}
+
+
+/* ---------- retrieval ---------- */
+var STOP=' about above after again also because been before being between could does doing from have into just more most only other over same should some such than that their them then there these they this those through under very what when where which while will with would your you our how why who the and for are was were can not but'.split(' ');
+function words(s){return s.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(function(w){return w.length>2&&STOP.indexOf(w)<0;});}
+function chunks(){
+  var out=[];
+  S.docs.forEach(function(d){
+    d.text.split(/\n{1,}|(?<=[.!?])\s+(?=[A-Z])/).reduce(function(acc,s){
+      var last=acc[acc.length-1];
+      if(last&&(last+' '+s).length<420)acc[acc.length-1]=last+' '+s;else acc.push(s);return acc;},[]).forEach(function(c){
+      if(c.trim().length>10)out.push({doc:d.title,text:c.trim()});});
+  });
+  return out;
+}
+function retrieve(q){
+  var qw=words(q),res=[];
+  chunks().forEach(function(c){
+    var cw=words(c.text),n=0;
+    qw.forEach(function(w){if(cw.some(function(x){return x===w||x.indexOf(w)===0||w.indexOf(x)===0&&x.length>4;}))n++;});
+    if(n>0)res.push({c:c,n:n});
+  });
+  res.sort(function(a,b){return b.n-a.n;});
+  return res.slice(0,4).map(function(r){return r.c;});
+}
+
+/* ---------- answer engine ---------- */
+var LEN={short:{n:'exactly 3',words:'about 35 words in total'},standard:{n:'4 to 5',words:'about 60 words in total'},detailed:{n:'up to 6',words:'about 90 words in total'}};
+function buildPrompt(q){
+  var ctx=lines.slice(-7,-1).map(function(l){return l.who+': '+l.text;}).join('\n');
+  var found=retrieve(q+' '+ctx.split('\n').slice(-2).join(' '));
+  var docsTxt=found.length?found.map(function(c,i){return '['+(i+1)+'] ('+c.doc+') '+c.text;}).join('\n'):'(no matching passages)';
+  var L=LEN[S.settings.length]||LEN.short;
+  return 'You are a private reference for a professional in a live client meeting. Subject area: '+(S.settings.domain||'general business')+'.\n'+
+   'Give a glanceable answer to the latest question or request. Reply with JSON only, no other text, in this shape:\n'+
+   '{"direct":"one line answer, max 14 words","points":["pointer, max 12 words", ...],"source":"document title, or General knowledge, or None","confidence":"high|med|low","detail":"longer explanation, max 80 words","check":true or false}\n'+
+   'Rules:\n- points: '+L.n+' pointers, '+L.words+' for direct plus points.\n'+
+   '- Statements about our own company (certifications, dates, figures, commitments, policies) must come only from the DOCUMENTS below. Never invent them.\n'+
+   (S.settings.ground==='docs'
+     ?'- Use ONLY the DOCUMENTS. If they do not answer it, set direct to "Not in approved documents", points to [], source to "None", confidence to "low".\n'
+     :'- Use DOCUMENTS first. You may add general knowledge only for general concepts, then set source to "General knowledge", confidence to "med" and check to true.\n')+
+   '- Set check to true when the answer includes a figure, date or claim the person should verify before quoting.\n\n'+
+   'DOCUMENTS:\n'+docsTxt+'\n\nRECENT CONVERSATION:\n'+(ctx||'(none)')+'\n\nLATEST QUESTION OR REQUEST:\n'+q;
+}
+function parseJSON(t){
+  var m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('no json');
+  var o=JSON.parse(m[0]);
+  if(!Array.isArray(o.points))o.points=[];
+  return o;
+}
+function localAnswer(q){
+  var found=retrieve(q);
+  if(!found.length)return {direct:'No answer available right now',points:[],source:'None',confidence:'low',detail:'',check:false,offline:true};
+  var sents=found[0].text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  var n=S.settings.length==='short'?3:S.settings.length==='standard'?5:6;
+  return {direct:sents[0].replace(/\.$/,''),points:sents.slice(1,n+1).map(function(s){return s.replace(/\.$/,'');}),
+    source:found[0].doc,confidence:'med',detail:found.map(function(c){return c.text;}).join(' '),check:true,offline:true};
+}
+async function askQuestion(rec){
+  var entry={q:rec.text,who:rec.who,time:Date.now(),res:null,pinned:false,pending:true};
+  log.unshift(entry);renderLog();
+  busy++;$('status').textContent='Working on it';
+  var res;
+  try{
+    if(!sampleFn)throw new Error('offline');
+    var r=await sampleFn(buildPrompt(rec.text),{modelTier:'quick',cache:false});
+    res=parseJSON(r.text);
+  }catch(e){
+    res=localAnswer(rec.text);
+  }
+  busy--;if(!busy)$('status').textContent='';
+  entry.res=res;entry.pending=false;
+  current=entry;renderAnswer();renderLog();
+}
+
+/* ---------- render ---------- */
+function confLabel(c){return c==='high'?'Confidence: high':c==='med'?'Confidence: medium':'Confidence: low';}
+function renderAnswer(){
+  var el=$('answer');
+  if(!current){el.innerHTML='<span class="muted">Waiting for a question.</span>';return;}
+  var r=current.res,h='<p class="qline">'+esc(current.q)+'</p>';
+  if(!r){el.innerHTML=h+'<span class="muted">Checking your documents…</span>';return;}
+  var tv=typedView(current,r);h+='<p class="direct">'+esc(tv.direct)+(tv.caret===0&&!tv.done?'<span class="caret"></span>':'')+'</p>';
+  if(tv.points.length)h+='<ul>'+tv.points.map(function(p,i){return'<li>'+esc(p)+(!tv.done&&tv.caret===1&&i===tv.points.length-1?'<span class="caret"></span>':'')+'</li>';}).join('')+'</ul>';
+  h+='<div class="meta">'+(r.topic?'<span>Topic: '+esc(r.topic)+'</span>':'')+(r.source?'<span>Source: '+esc(r.source)+'</span>':'')+(r.confidence?'<span class="conf '+esc(r.confidence)+'">'+confLabel(r.confidence)+'</span>':'')+(current.by?'<span>Model: '+esc(current.by)+(current.tried&&current.tried.length?' (after '+esc(current.tried.join(', '))+' failed)':'')+'</span>':'')+(current.pending?'<span>'+(r.quick?'Quick match, refining…':'Writing…')+'</span>':'')+'</div>';
+  if(r.check)h+='<div class="notice">Check this before quoting it to the client.</div>';
+  if(r.offline&&!current.pending)h+='<div class="hint" style="margin-top:6px">Matched from your documents without the answer engine.</div>';
+  var showMore=S.settings.length==='detailed';
+  if(r.detail)h+='<div class="more" id="more"'+(showMore?'':' hidden')+'>'+esc(r.detail)+'</div>';
+  if(tv.done&&!current.pending)h+='<div class="actions">'+(r.detail?'<button type="button" class="small" id="moreBtn">'+(showMore?'Less detail':'More detail')+'</button>':'')+
+     '<button type="button" class="small" id="pinBtn">'+(current.pinned?'Unpin':'Pin')+'</button>'+
+     '<button type="button" class="small" id="copyBtn">Copy for chat</button></div>';
+  el.innerHTML=h;
+  var mb=$('moreBtn');if(mb)mb.onclick=function(){var m=$('more');m.hidden=!m.hidden;mb.textContent=m.hidden?'More detail':'Less detail';};
+  if($('pinBtn'))$('pinBtn').onclick=function(){current.pinned=!current.pinned;renderAnswer();renderLog();};
+  if($('copyBtn'))$('copyBtn').onclick=function(){copyText(plainAnswer(current),$('copyBtn'));};
+}
+function plainAnswer(e){
+  var r=e.res;return 'Q: '+e.q+'\n'+r.direct+'\n'+r.points.map(function(p){return '- '+p;}).join('\n')+'\nSource: '+r.source;
+}
+function copyText(t,btn){
+  var done=function(){if(btn){var o=btn.textContent;btn.textContent='Copied';setTimeout(function(){btn.textContent=o;},1200);}};
+  try{navigator.clipboard.writeText(t).then(done,function(){fallbackCopy(t,done);});}catch(e){fallbackCopy(t,done);}
+}
+function fallbackCopy(t,done){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done();}catch(e){}a.remove();}
+function renderLog(){
+  $('count').textContent=log.length?log.length+' asked':'';
+  var el=$('log');el.innerHTML='';
+  log.forEach(function(e){
+    var d=document.createElement('div');d.className='li'+(e.pinned?' pinned':'');
+    var tag=e.pending?'working':(e.res&&e.res.source==='None'?'no answer':(e.res?e.res.source:''));
+    d.innerHTML='<div class="txt">'+esc(e.q)+' <span>· '+esc(tag)+'</span></div>'+(e.pinned?'<span class="hint">Pinned</span>':'');
+    d.querySelector('.txt').onclick=function(){current=e;e.shown=Infinity;renderAnswer();};
+    el.appendChild(d);
+  });
+}
+
+/* ---------- documents ---------- */
+function renderDocs(){
+  var el=$('doclist');el.innerHTML='';
+  if(!S.docs.length){el.innerHTML='<p class="muted">No documents yet. Add one below.</p>';return;}
+  S.docs.forEach(function(d){
+    var r=document.createElement('div');r.className='doc';
+    r.innerHTML='<div class="n"><b>'+esc(d.title)+'</b>'+(d.sample?' <span class="chip">Sample</span>':'')+'<div class="hint">'+d.text.split(/\s+/).length+' words</div></div><button type="button" class="small">Remove</button>';
+    r.querySelector('button').onclick=function(){S.docs=S.docs.filter(function(x){return x.id!==d.id;});save();renderDocs();};
+    el.appendChild(r);
+  });
+}
+$('addDoc').onclick=function(){
+  var t=$('dtitle').value.trim(),x=$('dtext').value.trim();
+  if(!t||!x)return;
+  S.docs.push({id:'d'+Date.now(),title:t,text:x});save();renderDocs();$('dtitle').value='';$('dtext').value='';
+};
+$('dfile').onchange=function(){
+  var f=this.files[0];if(!f)return;
+  var fr=new FileReader();
+  fr.onload=function(){$('dtitle').value=f.name.replace(/\.[^.]+$/,'');$('dtext').value=String(fr.result).slice(0,200000);};
+  fr.readAsText(f);
+};
+
+/* ---------- notes ---------- */
+function mmss(ms){var s=Math.floor(ms/1000),m=Math.floor(s/60);return String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function notesText(){
+  var t=[S.settings.title||'Meeting notes',new Date().toLocaleDateString(),''];
+  var done=log.filter(function(e){return e.res;});
+  t.push('QUESTIONS AND ANSWERS');
+  if(!done.length)t.push('None yet.');
+  done.slice().reverse().forEach(function(e,i){
+    t.push((i+1)+'. ['+mmss(e.time-started)+'] '+e.who+': '+e.q);
+    t.push('   '+e.res.direct);
+    e.res.points.forEach(function(p){t.push('   - '+p);});
+    t.push('   Source: '+e.res.source);
+  });
+  var pins=done.filter(function(e){return e.pinned;});
+  if(pins.length){t.push('','PINNED');pins.forEach(function(e){t.push('- '+e.q+' -> '+e.res.direct);});}
+  var fu=done.filter(function(e){return e.res.source==='None'||e.res.confidence==='low';});
+  t.push('','FOLLOW-UPS (no approved answer)');
+  if(!fu.length)t.push('None.');
+  fu.forEach(function(e){t.push('- '+e.q+' ('+e.who+')');});
+  return t.join('\n');
+}
+function renderNotes(){$('notes').textContent=notesText();}
+$('copyNotes').onclick=function(){copyText(notesText(),$('copyNotes'));};
+$('dlNotes').onclick=async function(){
+  try{var d=await claude.use('downloads');if(d){await d.save({filename:'meeting-notes.txt',data:notesText()});return;}}catch(e){}
+  copyText(notesText(),$('dlNotes'));
+};
+
+/* ---------- settings ---------- */
+function loadSettings(){
+  var s=S.settings;
+  $('sLen').value=s.length;$('sPrimary').value=s.primary;$('sFallback').value=s.fallback;$('sGurl').value=s.gurl||'';$('sTimeout').value=s.timeout;$('sTrigger').value=s.trigger;$('sTyping').checked=s.typing;$('sDetect').value=s.detect;$('sGround').value=s.ground;$('sDomain').value=s.domain;
+  $('sAuto').checked=s.auto;$('sCaution').checked=s.caution;$('sKeep').checked=s.keep;$('mtitle').value=s.title||'';
+}
+[['sPrimary','primary'],['sFallback','fallback'],['sGurl','gurl'],['sTimeout','timeout'],['sTrigger','trigger'],['sLen','length'],['sDetect','detect'],['sGround','ground'],['sDomain','domain']].forEach(function(p){
+  $(p[0]).onchange=$(p[0]).oninput=function(){S.settings[p[1]]=this.value;save();};
+});
+[['sTyping','typing'],['sAuto','auto'],['sCaution','caution'],['sKeep','keep']].forEach(function(p){
+  $(p[0]).onchange=function(){S.settings[p[1]]=this.checked;save();render();};
+});
+$('mtitle').oninput=function(){S.settings.title=this.value;save();};
+
+/* ---------- hide logic ---------- */
+function mustHide(){
+  if(manualHidden)return true;
+  if(shareState==='on'&&S.settings.auto)return true;
+  if(shareState==='unknown'&&S.settings.caution)return true;
+  return false;
+}
+function render(){
+  var h=mustHide();
+  $('panel').hidden=h;$('blank').className=h?'on':'';
+  var why=manualHidden?'hidden by you':(shareState==='on'&&S.settings.auto)?'hidden: sharing is on':(shareState==='unknown'&&S.settings.caution)?'hidden: sharing state unknown':'visible';
+  $('protoState').textContent='Panel is '+why+(h&&S.settings.keep?' · still listening':'');
+  if(h&&!S.settings.keep&&listening)stopMic();
+}
+function toggleManual(){
+  if(!manualHidden&&!mustHide()){manualHidden=true;}
+  else if(manualHidden){
+    var other=(shareState==='on'&&S.settings.auto)||(shareState==='unknown'&&S.settings.caution);
+    if(other)return;manualHidden=false;
+  }
+  render();
+}
+$('hideBtn').onclick=toggleManual;
+document.addEventListener('keydown',function(e){
+  if(e.altKey&&(e.code==='KeyH'||/^h$/i.test(e.key))){e.preventDefault();toggleManual();}
+  else if(e.key==='Escape'&&!manualHidden){manualHidden=true;render();}
+});
+$('shareSim').onchange=function(){shareState=this.value;render();};
+
+/* ---------- microphone ---------- */
+function setMic(txt,live){$('micState').textContent=txt;$('micState').className='chip'+(live?' live':'');}
+async function startMic(){
+  if(!dict)return;
+  try{await dict.start();}catch(e){
+    if(e&&e.code==='not_granted')setMic('Mic blocked',false);else setMic('Mic unavailable',false);
+  }
+}
+async function stopMic(){try{if(dict)await dict.stop();}catch(e){}}
+$('micBtn').onclick=function(){
+  if(!dict){setMic('Voice not available here',false);return;}
+  if(!meetingOn){meetingOn=true;$('micBtn').textContent='End meeting';$('micBtn').className='';started=Date.now();startMic();}
+  else{meetingOn=false;$('micBtn').textContent='Start meeting';$('micBtn').className='primary';stopMic();}
+};
+function resumeMic(){if(meetingOn&&!listening&&dict)startMic();}
+document.addEventListener('pointerdown',resumeMic,true);
+document.addEventListener('keydown',resumeMic,true);
+
+/* ---------- sample meeting ---------- */
+var SAMPLE=[
+ ['Team','Good morning everyone, let us start with the status.'],
+ ['Client','Before we move on, how do you protect our data once it is in your systems?'],
+ ['Team','We will cover the report next week.'],
+ ['Client','And what happens if there is a breach? How do you respond?'],
+ ['Client','Do you use multi factor authentication for admin access?'],
+ ['Client','Are you ISO 27001 certified for this service?'],
+ ['Client','Please share your views on our cloud migration plan.']
+];
+$('play').onclick=function(){SAMPLE.forEach(function(r,i){setTimeout(function(){addLine(r[0],r[1]);},i*2600);});};
+
+/* ---------- speed path: answer while the sentence is still being spoken ---------- */
+var lastPartial='',readyRec=null,meetingOn=false,partialTimer=null,fired={key:'',text:'',entry:null,at:0},rafPending=false;
+function totalLen(r){var n=(r.direct||'').length;(r.points||[]).forEach(function(p){n+=p.length;});return n;}
+function typedView(e,r){
+  var pts=r.points||[];
+  if(e.shown===Infinity||!S.settings.typing)return {direct:r.direct||'',points:pts,caret:1,done:true};
+  var sh=e.shown||0,d=r.direct||'',dl=d.length;
+  var out={direct:d.slice(0,sh),points:[],caret:0,done:false};
+  if(sh>=dl){out.caret=1;var rest=sh-dl;pts.forEach(function(p){if(rest>0){out.points.push(p.slice(0,rest));rest-=p.length;}});}
+  out.done=sh>=totalLen(r)&&!e.pending;
+  return out;
+}
+setInterval(function(){
+  var e=current;if(!e||!e.res||e.shown===Infinity)return;
+  var tot=totalLen(e.res),sh=e.shown||0;
+  if(sh<tot){e.shown=sh+Math.max(2,Math.ceil((tot-sh)/12));renderAnswer();}
+  else if(!e.pending){e.shown=Infinity;renderAnswer();}
+},30);
+function getAnswerNow(){
+  var rec=null;
+  if(lastPartial&&lastPartial.trim().length>3)rec={who:'Heard',text:lastPartial,t:Date.now()};
+  else if(readyRec)rec=readyRec;
+  else if(lines.length)rec=lines[lines.length-1];
+  if(!rec)return;
+  readyRec=null;lastPartial='';$('readyChip').hidden=true;
+  clearTimeout(partialTimer);
+  fired={key:k4(rec.text),text:rec.text,at:Date.now(),entry:null};
+  askQuestion(rec);fired.entry=log[0];
+}
+$('ansBtn').onclick=getAnswerNow;
+document.addEventListener('keydown',function(e){
+  var tg=(e.target&&e.target.tagName)||'';
+  if(e.altKey&&e.code==='KeyA'){e.preventDefault();getAnswerNow();}
+  else if(e.key==='Enter'&&!/INPUT|TEXTAREA|SELECT|BUTTON/.test(tg)){e.preventDefault();getAnswerNow();}
+});
+function k4(t){return t.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(/\s+/).slice(0,4).join(' ');}
+function earlyCheck(text){
+  clearTimeout(partialTimer);lastPartial=text;
+  if(S.settings.trigger==='manual'){$('readyChip').hidden=!(shouldAnswer(text)||readyRec);return;}
+  if(!shouldAnswer(text)||text.trim().split(/\s+/).length<5)return;
+  partialTimer=setTimeout(function(){
+    fired={key:k4(text),text:text,at:Date.now(),entry:null};
+    askQuestion({who:'Heard',text:text,t:Date.now()});
+    fired.entry=log[0];
+  },600);
+}
+function finalHeard(text){
+  clearTimeout(partialTimer);lastPartial='';
+  var skip=!!(fired.entry&&Date.now()-fired.at<10000&&k4(text)===fired.key&&text.length<fired.text.length+25);
+  if(skip){fired.entry.q=text;renderLog();if(current===fired.entry)renderAnswer();}
+  addLine('Heard',text,skip);
+  if(skip)fired={key:'',text:'',entry:null,at:0};
+}
+function parseStream(t){
+  var o={direct:'',points:[],source:'',confidence:'',detail:'',check:false},m;
+  t.split('\n').forEach(function(l){
+    l=l.trim();
+    if(m=l.match(/^DIRECT:\s*(.*)/i))o.direct=m[1];
+    else if(m=l.match(/^[-•*]\s+(.*)/))o.points.push(m[1]);
+    else if(m=l.match(/^SOURCE:\s*(.*)/i))o.source=m[1];
+    else if(m=l.match(/^CONF:\s*(high|med|low)/i))o.confidence=m[1].toLowerCase();
+    else if(m=l.match(/^CHECK:\s*(yes|no)/i))o.check=m[1].toLowerCase()==='yes';
+    else if(m=l.match(/^DETAIL:\s*(.*)/i))o.detail=m[1];
+    else if(m=l.match(/^TOPIC:\s*(.*)/i))o.topic=m[1];
+  });
+  return o;
+}
+function buildPrompt2(q){
+  var ctx=lines.slice(-4,-1).map(function(l){return l.text;}).join(' / ');
+  var found=S.settings.ground==='mixed'?retrieve(q):[];
+  var docsTxt=found.length?found.map(function(c){return '('+c.doc+') '+c.text;}).join('\n'):'(none)';
+  var n=S.settings.length==='short'?'3':S.settings.length==='standard'?'4 to 5':'6';
+  return 'Live meeting reference. The discussion can be about anything: business ideas, cyber security, pricing, implementation, software development, finance, legal, people, operations or any other subject. '+(S.settings.domain&&S.settings.domain!=='Any topic'?'Usual focus: '+S.settings.domain+', but do not limit yourself to it. ':'')+'Work out the topic from the question and recent conversation, then answer as a senior expert in that field would. Answer the latest question in exactly this format and nothing else:\n'+
+   'DIRECT: <max 12 words>\n- <pointer, max 10 words> ('+n+' pointers)\nSOURCE: <document title or General knowledge or None>\nCONF: high|med|low\nCHECK: yes|no\nTOPIC: <1 to 3 words>\nDETAIL: <max 60 words>\n'+
+   'Answer from your own expert knowledge, accurate and practical, for a professional speaking to a client. You do not know this company own certifications, dates, figures or commitments: never invent them. If asked, give the standard best-practice answer and write CHECK: yes. For prices, costs, timelines or market figures give a realistic range and write CHECK: yes. For opinions or strategy give a balanced view with a clear recommendation. '+(S.settings.ground==='mixed'?'Prefer DOCUMENTS where they apply and cite the title as SOURCE. ':'')+'Otherwise write SOURCE: AI knowledge.'+
+   '\nDOCUMENTS:\n'+docsTxt+'\nEARLIER: '+(ctx||'none')+'\nQUESTION: '+q;
+}
+function scheduleRender(){if(rafPending)return;rafPending=true;requestAnimationFrame(function(){rafPending=false;renderAnswer();});}
+async function askQuestion(rec){
+  var t0=performance.now();
+  var quick=localAnswer(rec.text);
+  var hasQuick=quick.source!=='None';
+  if(hasQuick)quick.quick=true;
+  var entry={q:rec.text,who:rec.who,time:Date.now(),res:hasQuick?quick:null,pinned:false,pending:true,shown:S.settings.typing?0:Infinity};
+  log.unshift(entry);current=entry;renderAnswer();renderLog();
+  busy++;$('status').textContent='Working…';
+  var first=false;
+  try{
+    if(!sampleFn)throw new Error('offline');
+    var r=await sampleFn(buildPrompt2(rec.text),{modelTier:'quick',cache:false,onText:function(o){
+      var p=parseStream(o.text||'');
+      if(!p.direct)return;
+      if(!first){first=true;$('status').textContent='First words in '+((performance.now()-t0)/1000).toFixed(1)+'s';}
+      entry.res=p;if(current===entry)scheduleRender();
+    }});
+    entry.res=parseStream(r.text||'');
+    if(!entry.res.direct)throw new Error('empty');
+  }catch(e){
+    entry.res=localAnswer(rec.text);
+  }
+  busy--;
+  entry.pending=false;
+  $('status').textContent='Answered in '+((performance.now()-t0)/1000).toFixed(1)+'s';
+  if(current===entry)renderAnswer();
+  renderLog();
+}
+
+/* ---------- model chain: first choice, then fallback ---------- */
+var PROVIDERS={
+  google:{name:'Google Gemini Flash-Lite',run:async function(prompt,onText,signal){
+    var url=(S.settings.gurl||'').trim();
+    if(!url)throw new Error('not connected');
+    var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,model:'gemini-flash-lite'}),signal:signal});
+    if(!res.ok||!res.body)throw new Error('http '+res.status);
+    var rd=res.body.getReader(),dec=new TextDecoder(),acc='';
+    for(;;){var x=await rd.read();if(x.done)break;acc+=dec.decode(x.value,{stream:true});onText(acc);}
+    return acc;}},
+  claude:{name:'Claude Haiku',run:async function(prompt,onText,signal){
+    if(!sampleFn)throw new Error('not available');
+    var r=await sampleFn(prompt,{modelTier:'quick',cache:false,signal:signal,onText:function(o){onText(o.text||'');}});
+    return r.text||'';}}
+};
+async function askQuestion(rec){
+  var t0=performance.now();
+  function secs(){return ((performance.now()-t0)/1000).toFixed(1)+'s';}
+  var quick=localAnswer(rec.text);
+  var hasQuick=quick.source!=='None';
+  if(hasQuick)quick.quick=true;
+  var entry={q:rec.text,who:rec.who,time:Date.now(),res:hasQuick?quick:null,pinned:false,pending:true,by:'',tried:[],shown:S.settings.typing?0:Infinity};
+  log.unshift(entry);current=entry;renderAnswer();renderLog();
+  busy++;
+  var order=[S.settings.primary,S.settings.fallback].filter(function(v,i,a){return PROVIDERS[v]&&a.indexOf(v)===i;});
+  var prompt=buildPrompt2(rec.text),ok=false;
+  for(var i=0;i<order.length&&!ok;i++){
+    var P=PROVIDERS[order[i]],ac=new AbortController(),first=false,timer=null;
+    $('status').textContent=(i?'Switching to ':'Asking ')+P.name+'…';
+    try{
+      timer=setTimeout(function(){if(!first)ac.abort();},(parseFloat(S.settings.timeout)||2.5)*1000);
+      var text=await P.run(prompt,function(t){
+        var p=parseStream(t||'');
+        if(!p.direct)return;
+        if(!first){first=true;clearTimeout(timer);$('status').textContent='First words in '+secs()+' · '+P.name;}
+        entry.res=p;entry.by=P.name;if(current===entry)scheduleRender();
+      },ac.signal);
+      clearTimeout(timer);
+      var fin=parseStream(text||'');
+      if(!fin.direct)throw new Error('empty');
+      entry.res=fin;entry.by=P.name;ok=true;
+    }catch(e){
+      clearTimeout(timer);
+      entry.tried.push(P.name);entry.by='';entry.res=hasQuick?quick:null;
+      entry.shown=S.settings.typing?0:Infinity;
+    }
+  }
+  busy--;
+  entry.pending=false;
+  if(!ok){entry.res=localAnswer(rec.text);entry.by='';$('status').textContent='No model answered';}
+  else $('status').textContent='Answered in '+secs()+' · '+entry.by+(entry.tried.length?' (fallback)':'');
+  if(current===entry)renderAnswer();
+  renderLog();
+}
+
+/* ---------- start ---------- */
+setInterval(function(){$('timer').textContent=mmss(Date.now()-started);},1000);
+loadSettings();renderDocs();renderLog();render();
+
+(async function(){
+  try{sampleFn=await claude.use('sample');}catch(e){sampleFn=null;}
+  try{
+    dict=await claude.use('dictation');
+    if(dict){
+      dict.onState(function(s){
+        listening=s.state==='listening';
+        setMic(listening?'Listening':(meetingOn?'Reconnecting':'Mic off'),listening);
+        $('micBanner').textContent=!meetingOn?'Press Start meeting. The microphone stays open for the whole discussion.':(listening?'Microphone is open for the whole meeting.':'Microphone paused. Tap anywhere to resume.');
+        if(!listening&&interimEl){interimEl.remove();interimEl=null;}
+        if(meetingOn&&!listening&&s.reason!=='viewer_stopped'&&!(mustHide()&&!S.settings.keep))setTimeout(startMic,150);
+      });
+      dict.onPartial(function(p){
+        if(!interimEl){interimEl=document.createElement('div');interimEl.className='line interim';$('feed').appendChild(interimEl);var fe=$('feedEmpty');if(fe)fe.remove();}
+        interimEl.innerHTML='<div class="who">'+esc($('speaker').value)+'</div><div class="t">'+esc(p.text)+'</div>';
+        $('feed').scrollTop=$('feed').scrollHeight;
+        earlyCheck(p.text);
+      });
+      dict.onFinal(function(p){
+        if(interimEl){interimEl.remove();interimEl=null;}
+        finalHeard(p.text);
+      });
+    }else{$('micBtn').disabled=true;setMic('Voice not available here',false);}
+  }catch(e){$('micBtn').disabled=true;}
+})();
+</script>

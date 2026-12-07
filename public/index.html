@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meeting Reference Panel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+ <!-- Session setup: shown before a meeting starts. -->
+ <section id="setup" class="setup">
+   <div class="setup-card">
+     <div class="setup-top">
+     <div class="modes" role="group" aria-label="Mode"><button type="button" class="on" data-mode="live" aria-pressed="true">Live meeting</button><button type="button" data-mode="mock" aria-pressed="false">Mock interview</button></div>
+     <button class="small" type="button" data-open-settings>Settings</button>
+     </div>
+     <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Meeting&nbsp;Panel</span></div>
+     <p class="notice keyNotice" hidden><span>No model key is saved yet, so nothing can be answered.</span> <button class="small" type="button" data-open-keys>Add a key</button></p>
+     <h1 class="setup-title">Start a session</h1>
+     <p class="setup-sub">Set this up once. Every answer is shaped for you.</p>
+
+     <div class="field"><label for="sTitle">Meeting name</label>
+       <input id="sTitle" data-setting="title" type="text" placeholder="e.g. Acme security review" autocomplete="off" maxlength="120"></div>
+
+     <div class="field"><label for="sRole">Your role</label>
+       <select id="sRole" data-setting="role">
+         <option value="technical-architect">Technical Architect</option>
+         <option value="solution-architect">Solution Architect</option>
+         <option value="cto">CTO</option>
+         <option value="engineering-manager">Engineering Manager</option>
+         <option value="developer">Software Developer</option>
+         <option value="product-manager">Product Manager</option>
+         <option value="sales-presales">Sales / Pre-sales</option>
+         <option value="consultant">Consultant</option>
+         <option value="custom">Something else…</option>
+       </select></div>
+     <div class="field" id="roleCustomField" hidden><label for="sRoleCustom">Type your role</label>
+       <input id="sRoleCustom" data-setting="roleCustom" type="text" placeholder="e.g. Data Engineer, Security Lead" maxlength="60"></div>
+
+     <div class="field"><label for="sStack">Cloud and tech stack <span class="opt">(optional)</span></label>
+       <input id="sStack" data-setting="stack" type="text" placeholder="e.g. Azure, .NET, SQL Server, Kubernetes" maxlength="200">
+       <span class="hint">Answers use these instead of defaulting to AWS.</span></div>
+
+     <button id="startSession" class="primary big" type="button">Start session</button>
+     <p class="hint setup-foot">Get everyone's consent first. Transcript text is sent to outside model providers. More options are in Settings (top right).</p>
+   </div>
+ </section>
+
+ <!-- Mock interview: practice questions drawn from the job description and the CV. -->
+ <section id="mock" class="setup" hidden>
+   <div class="setup-card mock-card">
+     <div class="setup-top">
+     <div class="modes" role="group" aria-label="Mode"><button type="button" data-mode="live" aria-pressed="false">Live meeting</button><button type="button" class="on" data-mode="mock" aria-pressed="true">Mock interview</button></div>
+     <button class="small" type="button" data-open-settings>Settings</button>
+     </div>
+     <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Mock&nbsp;interview</span></div>
+
+     <p class="notice keyNotice" hidden><span>No model key is saved yet, so nothing can be answered.</span> <button class="small" type="button" data-open-keys>Add a key</button></p>
+     <div id="mError" class="notice" hidden></div>
+     <div id="mSetup">
+       <h1 class="setup-title">Practise for the interview</h1>
+       <p class="setup-sub">Paste the job description and your CV. The questions are drawn from them.</p>
+       <div class="field"><label for="mRole">Job title <span class="opt">(optional)</span></label>
+         <input id="mRole" type="text" placeholder="e.g. Senior Technical Architect" maxlength="100" autocomplete="off"></div>
+       <div class="field"><label for="mJd">Job description</label>
+         <textarea id="mJd" rows="7" maxlength="6000" placeholder="Paste the job description here"></textarea></div>
+       <div class="field"><label for="mCv">Your CV</label>
+         <textarea id="mCv" rows="7" maxlength="6000" placeholder="Paste your CV here, or the gist of it"></textarea>
+         <span class="hint">Kept on this computer. Sent to the model provider only to write and mark questions. Keep ID numbers, passwords and home address out.</span></div>
+       <div class="row m-actions"><button id="mGaps" type="button" disabled>Check how well my CV fits this job</button><button id="mBank" type="button" disabled>Prepare my question bank</button><button id="mAsk" type="button" disabled>Questions to ask them</button></div>
+       <div id="mGapCard" class="m-card" hidden>
+         <div class="m-who">Fit for this job <span id="mGapScore"></span></div>
+         <div id="mGapItems"></div>
+         <p id="mGapNote" class="hint" hidden>The interview will probe the missing and thin areas.</p>
+       </div>
+       <div class="m-grid">
+         <div class="field"><label for="mStyle">Interview style</label>
+           <select id="mStyle"><option value="manager">Hiring manager</option><option value="phone">Phone screen</option><option value="panel">Panel</option><option value="deep">Technical deep-dive</option></select></div>
+         <div class="field"><label for="mKind">Kind of questions</label>
+           <select id="mKind"><option value="mixed">Mixed</option><option value="technical">Technical</option><option value="behavioural">Behavioural</option><option value="scenario">Scenarios and design</option></select></div>
+         <div class="field"><label for="mLevel">How tough</label>
+           <select id="mLevel"><option value="easy">Gentle</option><option value="realistic">Realistic</option><option value="hard">Tough</option></select></div>
+         <div class="field"><label for="mTotal">Number of questions</label>
+           <select id="mTotal"><option value="3">3</option><option value="5">5</option><option value="6">6</option><option value="8">8</option><option value="10">10</option></select></div>
+       </div>
+       <div class="m-grid">
+         <div class="field"><label for="mVoiceIn">I answer by</label>
+           <select id="mVoiceIn"><option value="speak">Speaking (the words appear, and you can edit them)</option><option value="type">Typing</option></select></div>
+         <div class="checks"><label><input id="mVoiceOut" type="checkbox"> <span><b>Read the questions aloud.</b><br><span class="hint" id="mVoiceOutHint">Use headphones so the question is not picked up as your answer.</span></span></label></div>
+       </div>
+       <button id="mBegin" class="primary big" type="button" disabled>Start the interview</button>
+       <div id="mHistory" class="m-card m-history" hidden>
+         <div class="m-who">Your practice <span id="mTrendText" class="hint"></span><button id="mHistClear" class="small" type="button">Clear history</button></div>
+         <div id="mTrend" class="m-trend" role="img"></div>
+         <div id="mHistList"></div>
+       </div>
+     </div>
+
+     <div id="mPrep" hidden>
+       <div class="m-top">
+         <button id="mPrepBack" class="small" type="button">Back</button>
+         <span id="mPrepTitle" class="chip"></span>
+         <button id="mPrepAgain" class="small" type="button">Write a fresh set</button>
+         <button id="mPrepCopy" class="small" type="button">Copy</button>
+       </div>
+       <p id="mPrepNote" class="hint" role="status"></p>
+       <div id="mPrepList"></div>
+     </div>
+
+     <div id="mRun" hidden>
+       <div class="m-top">
+         <span id="mProgress" class="chip">Question 1</span>
+         <label id="mSpeakOutLabel" class="m-switch"><input id="mSpeakOut" type="checkbox"> Read aloud</label>
+         <button id="mEnd" class="small" type="button">End interview</button>
+       </div>
+       <div class="m-meter"><i id="mBar"></i></div>
+       <p id="mStatus" class="hint" role="status"></p>
+
+       <div id="mTurn">
+         <div class="m-ask">
+           <div class="m-who">Interviewer <button id="mReplay" class="small" type="button" hidden>Hear it again</button></div>
+           <div id="mQuestion" class="m-q"></div>
+         </div>
+         <div id="mAnswerRow">
+           <label class="m-who" for="mAnswer">Your answer</label>
+           <textarea id="mAnswer" rows="6" maxlength="3000" placeholder="Speak, or type your answer here" disabled></textarea>
+           <div id="mHeard" class="m-heard" aria-live="polite"></div>
+           <div class="row m-actions">
+             <button id="mMic" type="button">Speak your answer</button>
+             <button id="mSubmit" class="primary" type="button" disabled>Submit answer <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+             <button id="mSkip" type="button" disabled>Skip</button>
+           </div>
+         </div>
+         <div id="mFeedback" class="m-feedback" hidden>
+           <div class="m-who">How you did <span id="mScore"></span></div>
+           <div id="mStar" class="m-card" hidden>
+             <div class="m-who">STAR check</div>
+             <div id="mStarParts" class="m-parts"></div>
+             <p id="mStarTip" class="m-tip" hidden></p>
+           </div>
+           <div id="mCoach" class="m-card" hidden>
+             <div class="m-who">How you sounded</div>
+             <div id="mCoachStats" class="m-parts"></div>
+             <ul id="mCoachNotes" class="m-notes"></ul>
+           </div>
+           <div id="mFeedbackItems"></div>
+           <div id="mFollow" class="m-ask" hidden>
+             <div class="m-who">The interviewer follows up</div>
+             <div id="mFollowQ" class="m-q"></div>
+             <button id="mFollowGo" class="primary" type="button">Answer the follow-up</button>
+           </div>
+           <button id="mNext" class="primary" type="button">Next question</button>
+         </div>
+       </div>
+
+       <div id="mSummary" hidden>
+         <h2 class="setup-title">Your result <span id="mOverall"></span></h2>
+         <p id="mCompare" class="hint"></p>
+         <div id="mSummaryItems"></div>
+         <h3 class="setgroup">Question by question</h3>
+         <div id="mRecap"></div>
+         <div class="row m-actions"><button id="mCopy" type="button">Copy report</button><button id="mAgain" class="primary" type="button">Practise again</button></div>
+       </div>
+     </div>
+   </div>
+ </section>
+
+ <!-- Settings: its own screen, reached from the start screen, the mock interview and the live panel. -->
+ <section id="settings" class="setup" hidden>
+   <div class="setup-card wide">
+     <div class="setup-top"><button id="settingsBack" class="small" type="button">Back</button></div>
+   <section id="tab-set" class="box">
+     <h2>Settings</h2>
+     <div class="pad">
+       <h3 class="setgroup">Model providers</h3>
+       <p class="hint">Keys are saved in the <b>.env</b> file next to the app, on this computer only. The page never stores them and never shows a saved key in full. Leave a key box empty to keep the saved key.</p>
+       <div class="field"><label for="kGoogleKey">Google Gemini API key</label>
+         <input id="kGoogleKey" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Paste a key to save or replace it">
+         <span class="hint"><span id="kGoogleState"></span> <button id="kGoogleClear" class="small" type="button" hidden>Remove saved key</button></span></div>
+       <div class="field"><label for="kGoogleModel">Gemini model</label>
+         <input id="kGoogleModel" type="text" maxlength="100" autocomplete="off" spellcheck="false"></div>
+       <div class="field"><label for="kGoogleBackup">Backup Gemini models <span class="opt">(comma separated, optional)</span></label>
+         <input id="kGoogleBackup" type="text" maxlength="400" autocomplete="off" spellcheck="false">
+         <span class="hint">Asked as well when the first model is slow or refuses. Leave empty to use only the model above.</span></div>
+       <div class="field"><label for="kGoogleThinking">Gemini thinking level</label>
+         <select id="kGoogleThinking">
+           <option value="minimal">Minimal: fastest (recommended)</option>
+           <option value="low">Low</option>
+           <option value="medium">Medium</option>
+           <option value="high">High: slowest</option>
+           <option value="">None: for models that do not accept a thinking level</option>
+         </select></div>
+       <div class="field"><label for="kAnthropicKey">Anthropic API key</label>
+         <input id="kAnthropicKey" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Paste a key to save or replace it">
+         <span class="hint"><span id="kAnthropicState"></span> <button id="kAnthropicClear" class="small" type="button" hidden>Remove saved key</button></span></div>
+       <div class="field"><label for="kAnthropicModel">Anthropic model</label>
+         <input id="kAnthropicModel" type="text" maxlength="100" autocomplete="off" spellcheck="false"></div>
+       <div class="checks"><label><input id="kAnthropicFast" type="checkbox"> <span><b>Fast mode.</b><br><span class="hint">Switches thinking off and effort to low so the first words arrive sooner. Turn it off for a model that rejects these fields.</span></span></label></div>
+       <div class="row m-actions">
+         <button id="kSave" class="primary" type="button">Save model settings</button>
+         <button id="kTest" type="button">Test the keys</button>
+         <button id="kReset" type="button">Reset models to defaults</button>
+       </div>
+       <p id="kStatus" class="hint" role="status"></p>
+       <div class="field" id="sourceField" hidden><label for="sSource">What the app listens to</label>
+         <select id="sSource" data-setting="source">
+           <option value="mic">The microphone (the client must be audible in the room)</option>
+           <option value="system">The computer's own sound (hears the client even with headphones)</option>
+         </select><span class="hint">Change this between meetings, not during one. If computer sound stays on "Starting" and hears nothing, use the microphone.</span></div>
+       <div class="field"><label for="sPrimary">First choice model</label>
+         <select id="sPrimary" data-setting="primary">
+           <option value="google">Google Gemini (recommended)</option>
+           <option value="claude">Anthropic Claude Haiku</option>
+         </select></div>
+       <div class="field"><label for="sFallback">Fallback model</label>
+         <select id="sFallback" data-setting="fallback">
+           <option value="claude">Anthropic Claude Haiku</option>
+           <option value="google">Google Gemini</option>
+           <option value="none">No fallback</option>
+         </select><span class="hint">Used when the first choice fails, is not connected, or is too slow.</span></div>
+       <div class="field"><label for="sTimeout">Switch to the fallback if no first words within (seconds)</label>
+         <input id="sTimeout" data-setting="timeout" type="number" min="0.5" max="10" step="0.5"></div>
+       <div class="field"><label for="sTrigger">Start the answer</label>
+         <select id="sTrigger" data-setting="trigger">
+           <option value="auto">Automatically when a question is heard</option>
+           <option value="manual">When I press Get answer or Enter</option>
+         </select></div>
+       <div class="checks"><label><input type="checkbox" data-setting="typing"> <span><b>Type the answer out live.</b><br><span class="hint">Pointers appear as they are written, not all at once.</span></span></label></div>
+       <div class="checks"><label><input type="checkbox" data-setting="prepare"> <span><b>Prepare the answer before I ask.</b><br><span class="hint">When a question is heard it is sent straight away, so Get answer is quicker. Uses more API credit.</span></span></label></div>
+       <div class="field"><label for="sDetect">What counts as a question</label>
+         <select id="sDetect" data-setting="detect">
+           <option value="views">Questions and requests for my views</option>
+           <option value="questions">Questions only</option>
+           <option value="manual">Only when I tap a line</option>
+         </select></div>
+       <div class="field"><label for="sPause">Keep one question together across pauses of up to (seconds)</label>
+         <input id="sPause" data-setting="pause" type="number" min="0" max="20" step="1">
+         <span class="hint">If the client carries on within this time, their words join one line and get one answer.</span></div>
+       <h3 class="setgroup">About you</h3>
+       <p class="hint">Your role and tech stack are on the Start-a-session screen (Edit session). Your experience below is sent with every answer so it sounds like you. Keep passwords and secrets out.</p>
+       <div class="field"><label for="sBackground">Your experience and skills (optional)</label>
+         <textarea id="sBackground" data-setting="background" rows="3" maxlength="1500" placeholder="e.g. 12 years building payment systems. Led a migration from on-prem to Azure. Strong in event-driven design, weak on front-end."></textarea>
+         <span class="hint">The gist of your CV. Answers draw on this so they sound like your own experience.</span></div>
+       <h3 class="setgroup">Answer style</h3>
+       <div class="field"><label for="sLen">Answer length</label>
+         <select id="sLen" data-setting="length">
+           <option value="short">Short: briefest answer</option>
+           <option value="standard">Standard: elaborated</option>
+           <option value="detailed">Long: full, in-depth answer</option>
+         </select></div>
+       <div class="field"><label for="sFormat">Answer format</label>
+         <select id="sFormat" data-setting="format">
+           <option value="script">Script: a few sentences to read aloud</option>
+           <option value="script-pointers">Pointers you can say: each one a spoken sentence</option>
+           <option value="pointers">Pointers: short notes</option>
+         </select></div>
+       <div class="field"><label for="sTone">Answer tone</label>
+         <select id="sTone" data-setting="tone">
+           <option value="architect">Technical architect: precise, correct names</option>
+           <option value="plain">Plain: simple words, no jargon</option>
+           <option value="consultative">Consultative: trade-offs and a recommendation</option>
+         </select></div>
+       <div class="field"><label for="sDomain">Usual focus (optional)</label>
+         <input id="sDomain" data-setting="domain" type="text" placeholder="Any topic" maxlength="100"></div>
+       <div class="field"><label for="sInstructions">Extra instructions for this meeting (optional)</label>
+         <textarea id="sInstructions" data-setting="instructions" rows="3" maxlength="2000" placeholder="e.g. Our product is a payments API. Keep answers under 5 sentences. Never promise dates."></textarea>
+         <span class="hint">Anything specific to this call. It overrides the style settings above where they conflict. Keep passwords and secrets out of it.</span></div>
+       <div class="checks">
+         <label><input type="checkbox" data-setting="autoHide"> <span><b>Hide automatically when screen sharing starts.</b><br><span class="hint">The panel stays blank until sharing stops. You can not bring it back while sharing.</span></span></label>
+         <label><input type="checkbox" data-setting="hideUnknown"> <span><b>Hide when sharing state is unknown.</b><br><span class="hint">If the app can not tell whether you are sharing, it hides to be safe.</span></span></label>
+         <label><input type="checkbox" data-setting="keepListening"> <span><b>Keep listening while hidden.</b><br><span class="hint">Answers keep collecting so they are ready when you bring the panel back.</span></span></label>
+       </div>
+       <p class="hint">Manual hide: <kbd>Alt</kbd>+<kbd>H</kbd> hides or shows. <kbd>Esc</kbd> hides at once.</p>
+     </div>
+   </section>
+   </div>
+ </section>
+
+ <div id="panel" hidden>
+  <div class="stack">
+   <header>
+    <div class="bar">
+      <div class="brand small"><span class="brand-mark" aria-hidden="true"></span><span id="barTitle" class="brand-name">Meeting Panel</span></div>
+      <span class="chip" id="timer">00:00</span>
+      <span class="chip" id="micState">Mic off</span>
+      <span class="chip" id="sourceChip" hidden>Computer sound</span>
+      <span class="chip warn" id="privacyChip">Visible when you share</span>
+      <span class="chip good" id="readyChip" role="status" hidden>Question ready</span>
+      <button id="editSession" type="button">Edit session</button>
+      <button id="micBtn" class="primary" type="button">Start meeting</button>
+      <button id="ansBtn" class="primary" type="button">Get answer <kbd>Enter</kbd></button>
+      <button id="hideBtn" type="button">Hide <kbd>Alt</kbd>+<kbd>H</kbd></button>
+    </div>
+    <p class="warning" id="browserWarning" role="alert">Others <b>can see</b> this browser page when you share your screen. For a panel they can not see, close this tab and start the desktop app with <b>npm run desktop</b>.</p>
+    <p class="hint" id="deskKeys" hidden>From any app, with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>: <kbd>A</kbd> answer, <kbd>H</kbd> hide or show, <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> speaker, <kbd>M</kbd> click through, <kbd>PgUp</kbd> <kbd>PgDn</kbd> opacity, <kbd>Q</kbd> quit.</p>
+    <p class="hint consent" id="consent">Get consent from everyone before you start. Transcript text is sent to outside model providers.</p>
+   </header>
+
+   <div class="tabs" role="tablist">
+     <button type="button" role="tab" data-tab="live" aria-selected="true">Live</button>
+     <button type="button" role="tab" data-tab="notes" aria-selected="false">Notes</button>
+     <button type="button" role="tab" data-tab="set" aria-selected="false">Settings</button>
+   </div>
+
+   <section id="tab-live" class="cols">
+     <div class="box">
+       <h2>What the client said <span class="hint">Microphone only</span></h2>
+       <div id="speakers" class="speakers" role="group" aria-label="Who is speaking now"></div>
+       <div id="feed" class="pad" aria-live="polite"><span class="muted" id="feedEmpty">Press Start meeting. What the client says is shown here.</span></div>
+       <div class="entry"><span class="hint" id="micBanner">Press Start meeting. Only the client is recorded.</span></div>
+     </div>
+     <div class="box">
+       <h2>Quick answer <span class="hint" id="status" role="status"></span></h2>
+       <div id="answer" class="pad answer"></div>
+       <h2>Questions so far <span class="row"><span class="hint" id="count"></span><button id="clearBtn" class="small" type="button" disabled>Clear</button></span></h2>
+       <div id="log"></div>
+     </div>
+   </section>
+
+   <section id="tab-notes" class="box" hidden>
+     <h2>Meeting notes <span class="row"><button id="copyNotes" class="small" type="button">Copy</button><button id="dlNotes" class="small" type="button">Download</button></span></h2>
+     <div class="pad"><pre class="notes" id="notes"></pre></div>
+     <h2>After the meeting <span class="hint" id="sumStatus" role="status"></span></h2>
+     <div class="pad">
+       <p class="hint">Writes a summary, action items, follow-ups and a draft email from the questions the client raised. Only the client's side is recorded, so check anything about what you agreed.</p>
+       <div class="row m-actions">
+         <input id="sumTo" type="text" maxlength="80" placeholder="Email to (client name, optional)" autocomplete="off">
+         <select id="sumTone"><option value="warm">Warm</option><option value="formal">Formal</option><option value="brief">Brief</option></select>
+         <button id="sumGo" class="primary" type="button">Write summary and email</button>
+       </div>
+       <div id="sumError" class="notice" hidden></div>
+       <div id="sumOut" hidden>
+         <div class="sum-sec"><h3 class="setgroup">Summary</h3><ul id="sumSummary"></ul></div>
+         <div class="sum-sec"><h3 class="setgroup">Decisions</h3><ul id="sumDecisions"></ul></div>
+         <div class="sum-sec"><h3 class="setgroup">Action items</h3><ul id="sumActions" class="sum-actions"></ul></div>
+         <div class="sum-sec"><h3 class="setgroup">Follow-ups</h3><ul id="sumFollow"></ul></div>
+         <div id="sumMail" class="sum-sec" hidden>
+           <h3 class="setgroup">Email draft</h3>
+           <input id="sumSubject" type="text" aria-label="Email subject" autocomplete="off">
+           <textarea id="sumBody" rows="12" aria-label="Email body"></textarea>
+         </div>
+         <div class="row m-actions"><button id="sumCopySummary" type="button">Copy summary</button><button id="sumCopyMail" type="button">Copy email</button></div>
+       </div>
+     </div>
+   </section>
+
+  </div>
+ </div>
+ <div id="blank" aria-hidden="true"></div>
+
+ <!-- PROTOTYPE ONLY: remove this strip and its handlers in a real build. -->
+ <div class="proto">
+   <strong>Prototype controls</strong><span>(not part of the real app)</span>
+   <button id="play" type="button">Simulate speech</button>
+   <label for="shareSim">Screen sharing is</label>
+   <select id="shareSim"><option value="off">Off</option><option value="on">On</option><option value="unknown">Can not tell</option></select>
+   <span id="protoState" class="hint"></span>
+ </div>
+</div>
+</body>
+</html>

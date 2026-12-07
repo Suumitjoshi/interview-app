@@ -1,0 +1,32 @@
+{
+  "name": "meeting-reference-panel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private side panel that listens to a meeting and shows short pointers. Proof of concept.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "desktop": "electron desktop/main.js",
+    "get-model": "node scripts/get-model.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/logic.test.js test/server.test.js test/speech.test.js test/interview.test.js test/summary.test.js",
+    "fake": "node test/run-with-fakes.js",
+    "measure": "node scripts/measure.js",
+    "build": "electron-packager . \"Meeting Panel\" --platform=win32 --arch=x64 --out=release --overwrite --prune=true --no-asar --ignore=\"^/(release|test|docs|scripts|.env.*|meeting-.*|CLAUDE.md|README.md|.claude)($|/)\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "express": "^5.3.0",
+    "mermaid": "^12.4.1",
+    "sherpa-onnx-node": "^2.0.3",
+    "undici": "^6.29.2"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.1"
+  },
+  "main": "desktop/main.js"
+}
